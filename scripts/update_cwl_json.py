@@ -7,15 +7,20 @@ import requests
 # =========================
 # CONFIG
 # =========================
-COC_API_TOKEN = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiIsImtpZCI6IjI4YTMxOGY3LTAwMDAtYTFlYi03ZmExLTJjNzQzM2M2Y2NhNSJ9.eyJpc3MiOiJzdXBlcmNlbGwiLCJhdWQiOiJzdXBlcmNlbGw6Z2FtZWFwaSIsImp0aSI6ImI1MzNjOWYxLTk3ZGUtNDA5Zi04ZWZjLWE2YTM4NTkwODRkNSIsImlhdCI6MTc2NTAzMjgzOSwic3ViIjoiZGV2ZWxvcGVyLzhjMTExZjU5LTIwZGYtNTM1Zi0wNzQxLTNlZTYyMWU0ZWFkZCIsInNjb3BlcyI6WyJjbGFzaCJdLCJsaW1pdHMiOlt7InRpZXIiOiJkZXZlbG9wZXIvc2lsdmVyIiwidHlwZSI6InRocm90dGxpbmcifSx7ImNpZHJzIjpbIjEwMC4xNC4yOC4xMjIiXSwidHlwZSI6ImNsaWVudCJ9XX0.6KVUkp7Nmb3BQ55TnbxwqmVlxszNxTX9PouyykRzx77k4FOWa5krGVGqj84b5BOKSg-Vtdb-pQm-Ltech6mBCg"
+COC_API_TOKEN = os.getenv("COC_API_TOKEN") or "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiIsImtpZCI6IjI4YTMxOGY3LTAwMDAtYTFlYi03ZmExLTJjNzQzM2M2Y2NhNSJ9.eyJpc3MiOiJzdXBlcmNlbGwiLCJhdWQiOiJzdXBlcmNlbGw6Z2FtZWFwaSIsImp0aSI6ImI1MzNjOWYxLTk3ZGUtNDA5Zi04ZWZjLWE2YTM4NTkwODRkNSIsImlhdCI6MTc2NTAzMjgzOSwic3ViIjoiZGV2ZWxvcGVyLzhjMTExZjU5LTIwZGYtNTM1Zi0wNzQxLTNlZTYyMWU0ZWFkZCIsInNjb3BlcyI6WyJjbGFzaCJdLCJsaW1pdHMiOlt7InRpZXIiOiJkZXZlbG9wZXIvc2lsdmVyIiwidHlwZSI6InRocm90dGxpbmcifSx7ImNpZHJzIjpbIjEwMC4xNC4yOC4xMjIiXSwidHlwZSI6ImNsaWVudCJ9XX0.6KVUkp7Nmb3BQ55TnbxwqmVlxszNxTX9PouyykRzx77k4FOWa5krGVGqj84b5BOKSg-Vtdb-pQm-Ltech6mBCg"
 CLAN_TAG = "#2QQYJC08Y"
 COC_API_BASE = "https://api.clashofclans.com/v1"
 
-REPO_DIR = "/home/admin/based"
+DEFAULT_REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+REPO_DIR = os.getenv("REPO_DIR") or DEFAULT_REPO_DIR
 OUT_CURRENT = os.path.join(REPO_DIR, "data", "cwl_current.json")
 OUT_INDEX   = os.path.join(REPO_DIR, "data", "cwl_index.json")
 HISTORY_DIR = os.path.join(REPO_DIR, "data", "cwl_history")
 TABLES_DIR  = os.path.join(REPO_DIR, "data", "cwl_tables")
+
+def log(msg: str):
+    if os.getenv("CWL_DEBUG") == "1":
+        print(f"[cwl] {msg}")
 
 # =========================
 # HTTP helper
@@ -515,13 +520,16 @@ def upsert_index(season_key, title):
     idx["seasons"] = sorted(seen.values(), key=lambda s: s.get("seasonKey",""), reverse=True)
     idx["updatedAt"] = utc_now_iso()
     save_json(OUT_INDEX, idx)
+    log(f"Index updated for season {season_key}")
 
 def write_history_if_final(payload, season_key):
     if not payload.get("isFinal"):
+        log(f"Season {season_key} not final yet; history not written.")
         return
     path = os.path.join(HISTORY_DIR, f"{season_key}.json")
     save_json(path, payload)
     write_member_overview_table(payload, season_key)
+    log(f"History written for season {season_key}")
 
 def build_member_overview_table(payload):
     season_key = payload.get("seasonKey")
@@ -651,10 +659,12 @@ def main():
             "warsMeta": [],
         }
         save_json(OUT_CURRENT, payload)
+        log("No active CWL; wrote notInCwl payload.")
         return
 
     payload, season_key, title, league_name, is_final = build_cwl_payload(group)
     save_json(OUT_CURRENT, payload)
+    log(f"Wrote cwl_current.json for season {season_key}")
 
     if season_key:
         upsert_index(season_key, title)
