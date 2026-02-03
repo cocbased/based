@@ -1,0 +1,48 @@
+name: Update CWL snapshots
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "5 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "cwl-snapshots"
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run CWL updater
+        env:
+          COC_API_TOKEN: ${{ secrets.COC_API_TOKEN }}
+          REPO_DIR: ${{ github.workspace }}
+        run: python scripts/update_cwl_json.py
+
+      - name: Commit updated data
+        run: |
+          if git status --porcelain | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add data/cwl_current.json data/cwl_index.json data/cwl_history data/cwl_tables
+            git commit -m "Update CWL snapshots"
+            git push
+          else
+            echo "No CWL data changes to commit."
+          fi
